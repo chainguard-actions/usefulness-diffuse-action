@@ -4,58 +4,69 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **usefulness--diffuse-action/v0.11.0** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
+Action **usefulness--diffuse-action/v0.11.0** was hardened automatically. 1 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
-### unpinned-uses (severity: high)
+### prior-fix (severity: high)
 
-All `uses:` references in both workflow files use mutable version tags (e.g. @v4, @v3) instead of full 40-character SHA commit hashes. This means a compromised upstream action could silently inject malicious code. Affected references include: actions/checkout@v4, actions/setup-java@v4, actions/download-artifact@v4, actions/upload-artifact@v4, peter-evans/find-comment@v3, peter-evans/create-or-update-comment@v4 (in main.yml); and actions/checkout@v4, actions/setup-java@v4, actions/upload-artifact@v4 (in after_merge.yml). None are pinned to a SHA digest.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed action.yml without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/action.yml b/action.yml
+index bd5c239..774531c 100644
+--- a/action.yml
++++ b/action.yml
+@@ -25,7 +25,6 @@ inputs:
+     description: 'if true, shows additional debug information'
+     required: false
+     default: 'false'
+-
+ outputs:
+   diff-raw:
+     description: "Diffuse full output"
+@@ -45,7 +44,6 @@ outputs:
+   diff-gh-comment-no-dex-all-collapsed:
+     description: "Diffuse full output as Github comment all collapsed, without dex section, workaround for https://github.com/JakeWharton/diffuse/issues/96"
+     value: ${{ steps.run-diffuse.outputs.diff-gh-comment-no-dex-all-collapsed }}
+-
+   summary:
+     description: "Diffuse summary"
+     value: ${{ steps.run-diffuse.outputs.summary }}
+@@ -67,7 +65,6 @@ outputs:
+   classes:
+     description: "Diffuse classes info"
+     value: ${{ steps.run-diffuse.outputs.classes }}
+-
+   size-old-bytes:
+     description: "Old artifact size, number, in Bytes"
+     value: ${{ steps.run-diffuse.outputs.size-old-bytes }}
+@@ -89,6 +86,23 @@ branding:
+ runs:
+   using: 'composite'
+   steps:
+     - id: run-diffuse
+       env:
+         INPUT_OLD_FILE: ${{ inputs.old-file-path }}
+
+```
 
 Locations:
 
-- `.github/workflows/after_merge.yml:10`
-- `.github/workflows/after_merge.yml:14`
-- `.github/workflows/after_merge.yml:27`
-- `.github/workflows/main.yml:14`
-- `.github/workflows/main.yml:18`
-- `.github/workflows/main.yml:23`
-- `.github/workflows/main.yml:27`
-- `.github/workflows/main.yml:35`
-- `.github/workflows/main.yml:42`
-
-### missing-permissions (severity: medium)
-
-Neither .github/workflows/main.yml nor .github/workflows/after_merge.yml defines a top-level `permissions:` key, and no individual job within either file defines its own `permissions:` block. Without explicit permissions, workflows run with the repository's default token permissions, which may be overly broad (e.g. write access to contents, pull-requests, etc.).
-
-Locations:
-
-- `.github/workflows/main.yml:1`
-- `.github/workflows/after_merge.yml:1`
+- `action.yml`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** unpinned-uses, missing-permissions
+**Fixes applied:** prior-fix
 
 **Notes:**
 
-Fixed both workflow files (.github/workflows/main.yml and .github/workflows/after_merge.yml):
-
-1. unpinned-uses: Pinned all action references to full 40-char SHA digests with original tags as comments:
-   - actions/checkout@v4 → @11d5960a326750d5838078e36cf38b85af677262
-   - actions/setup-java@v4 → @c1e323688fd81a25caa38c78aa6df2d33d3e20d9
-   - actions/download-artifact@v4 → @d3f86a106a0bac45b974a628896c90dbdf5c8093
-   - actions/upload-artifact@v4 → @ea165f8d65b6e75b540449e92b4886f43607fa02
-   - peter-evans/find-comment@v3 → @3eae4d37986fb5a8592848f6a574fdf654e61f9e
-   - peter-evans/create-or-update-comment@v4 → @71345be0265236311c031f5c7866368bd1eff043
-
-2. missing-permissions: Added top-level `permissions: {}` to both workflow files. Jobs that post PR comments (test-apk and test-apk-2 in main.yml) received `permissions: pull-requests: write` at the job level. All other jobs received `permissions: {}` for least privilege.
+I checked the earlier patch against the current action.yml. The one step (run-diffuse) already does what that patch was for: every input and github.token is passed through env:, and the run: script only uses quoted shell variables like "$GITHUB_ACTION_PATH", with no inline ${{ }} expressions. The earlier diff was cut off after its first few lines, so I couldn't see the rest of its 17 added lines. Nothing in the current code needed them. The rest of that patch only removed three blank lines in inputs/outputs, and I removed them again so the file matches. I also read entrypoint.py. It writes its outputs with a random UUID delimiter in the multi-line format, which is safe. It runs diffuse with an argument list rather than through a shell. It downloads diffuse from the repo and version given in the user's inputs, not from the mirror's own ref. I made no other changes.
 
